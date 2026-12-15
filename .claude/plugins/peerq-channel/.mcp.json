@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "peerq-channel": {
+      "command": "/usr/local/bin/peerq",
+      "args": ["channel"]
+    }
+  }
+}

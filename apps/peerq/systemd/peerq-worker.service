@@ -1,0 +1,12 @@
+[Unit]
+Description=peer-queue worker: runs this participant's agent for each job (docs/peerq.md)
+
+[Service]
+ExecStart=/usr/local/bin/peerq worker -config %h/.config/peerq/worker.json
+Environment=PEERQ_TOKEN_FILE=%h/.config/peerq/token
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

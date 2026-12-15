@@ -1,0 +1,12 @@
+[Unit]
+Description=peer-queue notify: a command per message, both directions in feed mode (docs/peerq.md)
+
+[Service]
+ExecStart=/usr/local/bin/peerq notify -config %h/.config/peerq/notify.json
+Environment=PEERQ_TOKEN_FILE=%h/.config/peerq/token
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

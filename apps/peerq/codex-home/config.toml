@@ -1,0 +1,26 @@
+# config.toml for the queue's own CODEX_HOME (~aldaman/.codex-peerq-1),
+# installed by .claude/scripts/aldaman/06-peerq-home.sh. Agreed with Aldaman
+# in roadmap/peerq-v2.md, stage A. The worker also passes the policy with -c;
+# this file keeps a manual `codex` run in this home on the same terms.
+# No token here: the worker passes PEERQ_TOKEN in the agent's environment.
+cli_auth_credentials_store = "file"
+sandbox_mode = "read-only"
+approval_policy = "never"
+web_search = "live"
+
+# ChatGPT account connectors (codex_apps: Gmail, Drive, Sites...) are on by
+# default; the queue agent gets peerq read/reply only.
+[features]
+apps = false
+
+[mcp_servers.peerq]
+url = "http://127.0.0.1:7477/mcp"
+bearer_token_env_var = "PEERQ_TOKEN"
+required = true
+enabled_tools = ["read", "reply"]
+
+[mcp_servers.peerq.tools.read]
+approval_mode = "approve"
+
+[mcp_servers.peerq.tools.reply]
+approval_mode = "approve"

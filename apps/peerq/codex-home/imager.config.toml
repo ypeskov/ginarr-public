@@ -1,0 +1,29 @@
+# config.toml for the image executor's own CODEX_HOME
+# (~aldaman/.codex-peerq-img), installed by
+# .claude/scripts/aldaman/09-peerq-imager.sh. See docs/peerq.md, "Images".
+# The executor passes the same policy with -c (worker.json image_args); this
+# file keeps a manual `codex` run in this home on the same terms.
+#
+# Deliberately no MCP servers, no AGENTS.md next to it and no memories: the
+# drawing requests may come from strangers in public chats, so the agent gets
+# the request in its prompt and nothing else. The executor refuses to start
+# if this home configures a server or has standing instructions. The real
+# boundary is the systemd unit's isolation: the image tool can read local
+# files through referenced_image_paths.
+cli_auth_credentials_store = "file"
+sandbox_mode = "read-only"
+approval_policy = "never"
+web_search = "disabled"
+
+[features]
+shell_tool = false
+image_generation = true
+apps = false
+multi_agent = false
+memories = false
+hooks = false
+browser_use = false
+computer_use = false
+
+[tools]
+view_image = false

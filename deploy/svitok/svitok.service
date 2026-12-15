@@ -1,0 +1,42 @@
+[Unit]
+Description=Svitok, web UI for the vault
+After=network.target
+
+[Service]
+User=ginarr
+Group=ginarr
+EnvironmentFile=/etc/svitok/env
+ExecStart=/usr/local/bin/vaultd
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+# Home is an empty tmpfs: only the vault and Svitok's own data dir are bound in,
+# so keys and tokens elsewhere in ~ are invisible to the service.
+ProtectHome=tmpfs
+BindPaths=/home/ginarr/vault /home/ginarr/svitok
+# Same uid as Ginarr: an own PID namespace stops /proc/<pid>/root from reaching
+# the home dir of ginarr's other processes, and the user bus is cut off.
+PrivatePIDs=yes
+MountAPIVFS=yes
+ProtectProc=invisible
+ProcSubset=pid
+InaccessiblePaths=/run/user -/dev/hugepages
+# PrivateDevices= binds the host's /dev/shm and /dev/mqueue into the private /dev.
+TemporaryFileSystem=/dev/shm /dev/mqueue
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+MemoryMax=256M
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

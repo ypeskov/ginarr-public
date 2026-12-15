@@ -1,0 +1,67 @@
+#!/bin/bash
+# Fixed-action apt wrapper for Ginarr. No free-form arguments.
+# Installed as /usr/local/sbin/ginarr-apt (root, 755) by install.sh; sudoers
+# allows exactly `check`, `upgrade` and `reboot` without a password.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+# needrestart only lists services, never restarts them; restarts and reboots
+# stay with the owner.
+export NEEDRESTART_MODE=l
+# Wait for unattended-upgrades instead of failing on the dpkg lock.
+LOCK=(-o DPkg::Lock::Timeout=600)
+LOG=/var/log/ginarr-apt.log
+log() { echo "$(date -Is) $*" >> "$LOG"; }
+
+# Optional per-host post-upgrade hook: an executable the owner installs on the
+# host himself (root-owned, not writable by group or others), run after a
+# successful apt upgrade for software that apt does not manage. Never taken
+# from the caller; a host without the file simply has no hook.
+HOOK=/etc/ginarr-apt/post-upgrade
+hook_ok() {
+  [ -f "$HOOK" ] && [ -x "$HOOK" ] && [ "$(stat -c %u "$HOOK")" = 0 ] \
+    && [ -z "$(find "$HOOK" -perm /022 2>/dev/null)" ]
+}
+case "${1:-}" in
+  check)
+    apt-get "${LOCK[@]}" update -qq
+    apt list --upgradable 2>/dev/null | tail -n +2
+    if [ -f /var/run/reboot-required ]; then
+      echo "REBOOT_REQUIRED"
+      cat /var/run/reboot-required.pkgs 2>/dev/null || true
+    fi
+    ;;
+  upgrade)
+    log "upgrade start"
+    apt-get "${LOCK[@]}" update -qq
+    apt-get "${LOCK[@]}" -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+      --with-new-pkgs upgrade 2>&1 | tee -a "$LOG"
+    log "upgrade done"
+    if hook_ok; then
+      exec 9>/run/ginarr-apt-hook.lock
+      if flock -n 9; then
+        log "post-upgrade hook start"
+        # The hook's own apt-get calls get the same dpkg lock timeout; setsid
+        # keeps a dropped SSH session from killing it halfway.
+        APT_CONF=/run/ginarr-apt-hook.conf
+        echo 'DPkg::Lock::Timeout "600";' > "$APT_CONF"
+        hrc=0
+        APT_CONFIG=$APT_CONF setsid "$HOOK" >> "$LOG" 2>&1 < /dev/null || hrc=$?
+        log "post-upgrade hook done rc=$hrc"
+      else
+        hrc=75
+        log "post-upgrade hook skipped: another run holds the lock"
+      fi
+      echo "POST_UPGRADE rc=$hrc"
+    elif [ -e "$HOOK" ]; then
+      log "post-upgrade hook ignored: not a root-owned, non-writable executable"
+      echo "POST_UPGRADE rc=126"
+    fi
+    if [ -f /var/run/reboot-required ]; then echo "REBOOT_REQUIRED"; fi
+    ;;
+  reboot)
+    log "reboot requested"
+    shutdown -r +1 "Reboot requested via ginarr-apt"
+    ;;
+  *)
+    echo "usage: ginarr-apt check|upgrade|reboot" >&2; exit 2 ;;
+esac

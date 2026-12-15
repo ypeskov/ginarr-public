@@ -1,0 +1,11 @@
+[Unit]
+Description=peer-queue server: Ginarr <-> Aldaman exchange history (docs/peerq.md)
+
+[Service]
+ExecStart=/usr/local/bin/peerq serve -config %h/.config/peerq/serve.json
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

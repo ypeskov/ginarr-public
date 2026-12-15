@@ -1,0 +1,96 @@
+#!/bin/zsh
+# Bridge a dedicated Chrome on this Mac to the Ginarr VM over CDP.
+# Chrome listens on 127.0.0.1:$PORT; a reverse SSH tunnel exposes it as
+# 127.0.0.1:$PORT on the VM. Nothing is opened on the LAN or the internet.
+set -u
+
+VM_HOST="${GINARR_VM_HOST:-ginarr@vm.example.com}"
+PORT="${GINARR_CDP_PORT:-9222}"
+# Opt-in: also expose this Mac's sshd as 127.0.0.1:$MAC_SSH_PORT on the VM (GINARR_MAC_SSH=1).
+MAC_SSH_PORT="${GINARR_MAC_SSH_PORT:-2222}"
+EXTRA_FWD=()
+[[ "${GINARR_MAC_SSH:-0}" == 1 ]] && EXTRA_FWD=(-R "$MAC_SSH_PORT:127.0.0.1:22")
+PROFILE="$HOME/chrome-ginarr"
+PIDS="$PROFILE/.pids"
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+die() { print -u2 "ginarr-browser: $*"; exit 1; }
+cdp_up() { curl -sf --max-time 2 "http://127.0.0.1:$PORT/json/version" >/dev/null; }
+alive() { [[ -n "${1:-}" ]] && kill -0 "$1" 2>/dev/null; }
+read_pids() { CHROME_PID=""; SSH_PID=""; [[ -f "$PIDS" ]] && source "$PIDS"; }
+write_pids() { print "CHROME_PID=$CHROME_PID\nSSH_PID=$SSH_PID" > "$PIDS"; }
+
+start() {
+  [[ -x "$CHROME" ]] || die "Chrome not found at $CHROME"
+  ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM_HOST" true \
+    || die "SSH to $VM_HOST failed (key auth not set up?)"
+  mkdir -p "$PROFILE"
+  read_pids
+
+  if alive "$CHROME_PID" && cdp_up; then
+    print "chrome: already running (pid $CHROME_PID)"
+  else
+    cdp_up && die "port $PORT already serves CDP from another process; close it first"
+    # Separate --user-data-dir = separate Chrome process; the main Chrome is untouched.
+    # Chrome 136+ refuses remote debugging on the default profile anyway.
+    nohup "$CHROME" \
+      --remote-debugging-port="$PORT" \
+      --user-data-dir="$PROFILE" \
+      --no-first-run --no-default-browser-check \
+      >/dev/null 2>&1 &
+    CHROME_PID=$!
+    disown
+    for _ in {1..40}; do cdp_up && break; sleep 0.5; done
+    cdp_up || { kill "$CHROME_PID" 2>/dev/null; die "Chrome did not open port $PORT"; }
+    print "chrome: started (pid $CHROME_PID)"
+  fi
+
+  if alive "$SSH_PID"; then
+    print "tunnel: already up (pid $SSH_PID)"
+  else
+    nohup ssh -N \
+      -o BatchMode=yes \
+      -o ExitOnForwardFailure=yes \
+      -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+      -R "$PORT:127.0.0.1:$PORT" "${EXTRA_FWD[@]}" "$VM_HOST" \
+      >/dev/null 2>&1 &
+    SSH_PID=$!
+    disown
+    sleep 3
+    alive "$SSH_PID" || { SSH_PID=""; write_pids; die "tunnel failed (port $PORT busy on the VM?)"; }
+    print "tunnel: up (pid $SSH_PID)"
+  fi
+
+  write_pids
+  status
+}
+
+stop() {
+  read_pids
+  # Only our own PIDs. Never killall Chrome: the main browser must survive.
+  if alive "$SSH_PID"; then kill "$SSH_PID"; print "tunnel: stopped"; else print "tunnel: not running"; fi
+  if alive "$CHROME_PID"; then kill "$CHROME_PID"; print "chrome: stopped"; else print "chrome: not running"; fi
+  rm -f "$PIDS"
+}
+
+status() {
+  read_pids
+  local ok=1
+  if alive "$CHROME_PID" && cdp_up; then print "chrome: up (pid $CHROME_PID, 127.0.0.1:$PORT)"
+  else print "chrome: down"; ok=0; fi
+  if alive "$SSH_PID"; then print "tunnel: up (pid $SSH_PID)"
+  else print "tunnel: down"; ok=0; fi
+  if (( ok )) && ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM_HOST" \
+       "curl -sf --max-time 5 http://127.0.0.1:$PORT/json/version" >/dev/null; then
+    print "end-to-end: OK, the VM sees this Chrome"
+  else
+    print "end-to-end: FAIL"; return 1
+  fi
+}
+
+case "${1:-}" in
+  start)  start ;;
+  stop)   stop ;;
+  status) status ;;
+  *) print -u2 "usage: ginarr-browser start|stop|status"; exit 2 ;;
+esac

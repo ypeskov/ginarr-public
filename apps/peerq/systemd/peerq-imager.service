@@ -1,0 +1,65 @@
+# System unit (not a user unit): the image executor of peer-queue, a second
+# `peerq worker` of the aldaman participant that takes only kind image
+# (docs/peerq.md, "Images"). Installed by
+# .claude/scripts/aldaman/09-peerq-imager.sh, which also runs its isolation
+# checks and a start-up acceptance with the same properties as this file.
+#
+# Drawing requests may come from strangers in public chats, and Codex's
+# image tool reads local files named in referenced_image_paths, so the
+# boundary is the OS, not the tool list. It runs as aldaman (deliberately
+# no separate user), so the boundary is the mount and PID
+# namespaces, not file permissions:
+# - a private PID namespace with its own /proc (PrivatePIDs=, systemd 257 or
+#   later; 09 refuses an older one): no other aldaman process is visible, so
+#   /proc/<pid>/root and /proc/<pid>/cwd of the regular worker, which would
+#   show its mount view with /srv/aldaman, do not exist here (Aldaman's
+#   review, 2026-10-24); ProtectProc= and ProcSubset= narrow /proc further;
+# - /home is an empty read-only tmpfs (ProtectHome=tmpfs) with only the
+#   image home, the executor's state, the Codex binaries, its config and its
+#   scoped token bound back; a home added later is hidden without touching
+#   this file;
+# - /srv/aldaman (the vault, the repo, the shared dir) is inaccessible;
+#   /dev/shm and /dev/mqueue are private and empty; the rest of the system
+#   is read-only.
+[Unit]
+Description=peer-queue image executor: kind image jobs, isolated (docs/peerq.md)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=aldaman
+Group=aldaman
+ExecStart=/usr/local/bin/peerq worker -config /home/aldaman/.config/peerq/imager.json
+Environment=PEERQ_TOKEN_FILE=/home/aldaman/.config/peerq/imager.token
+Environment=HOME=/home/aldaman
+WorkingDirectory=/home/aldaman/.local/share/peerq-imager/work
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# PrivatePIDs= implies MountAPIVFS=yes (a fresh /proc for the namespace);
+# spelled out so the dependency is visible.
+PrivatePIDs=yes
+MountAPIVFS=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/aldaman/.codex-peerq-img /home/aldaman/.local/share/peerq-imager
+BindReadOnlyPaths=/home/aldaman/.codex/packages /home/aldaman/.config/peerq/imager.json /home/aldaman/.config/peerq/imager.token
+ReadWritePaths=/home/aldaman/.codex-peerq-img /home/aldaman/.local/share/peerq-imager
+InaccessiblePaths=/srv/aldaman -/dev/hugepages
+# PrivateDevices= bind-mounts the host's /dev/shm and /dev/mqueue into the
+# private /dev (systemd 259, namespace.c), and a file in /dev/shm is a path
+# the image tool could be told to read (Aldaman's second review): both get
+# an empty tmpfs of their own.
+TemporaryFileSystem=/dev/shm:rw,nosuid,nodev,noexec,mode=1777 /dev/mqueue:ro
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

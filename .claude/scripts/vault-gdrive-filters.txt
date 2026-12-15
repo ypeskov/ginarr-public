@@ -1,0 +1,14 @@
+# Filter rules for the vault sync (~/vault <-> gdrive:Vault/main-1 (GD)).
+# Used by vault-gdrive-sync.sh (bisync) and vault-gdrive-check.py.
+# Changing this file makes bisync demand a run with --resync.
+# One space after "-". No inline comments.
+- /.obsidian/**
+- /.trash/**
+- /Auto-Wiki/logs/**
+- .DS_Store
+- .svitok-*.tmp
+- .vwui-*.tmp
+- *.tmp
+- *.tmp.*
+- .state.*
+- *.partial

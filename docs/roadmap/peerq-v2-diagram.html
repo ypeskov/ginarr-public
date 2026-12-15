@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font-family:"DejaVu Sans",Arial,sans-serif;color:#1d2433}
+.wrap{width:1700px;height:1240px;position:relative}
+.box{position:absolute;border-radius:14px;padding:14px 18px;box-sizing:border-box;font-size:17px;line-height:1.4}
+h1{position:absolute;left:30px;top:14px;margin:0;font-size:30px}
+h2{margin:0 0 8px;font-size:21px}
+.k{background:#eef4ff;border:2px solid #4a73d9}
+.a{background:#eefaf1;border:2px solid #2f9e55}
+.c{background:#f6f6f6;border:2px dashed #999;color:#444}
+.g{background:#fffbea;border:1px solid #e0c96b}
+.lane{position:absolute;top:62px;font-size:19px;color:#667}
+small{color:#4d5566;font-size:15px}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:14px;background:#ffffffaa;padding:0 3px;border-radius:4px}
+svg{position:absolute;left:0;top:0}
+.lbl{font-size:15px;fill:#222}
+ol,ul{margin:4px 0 0 22px;padding:0} li{margin:3px 0}
+b.t{color:#2c4fa8}
+</style></head><body><div class="wrap">
+<h1>Ginarr ↔ Aldaman queue (peerq)</h1>
+<div class="lane" style="left:30px">user ginarr (Ginarr)</div>
+<div class="lane" style="left:880px">user aldaman (Codex)</div>
+<svg width="1700" height="1240">
+<defs><marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<line x1="850" y1="55" x2="850" y2="840" stroke="#ccc" stroke-width="2" stroke-dasharray="8 6"/>
+<line x1="230" y1="200" x2="230" y2="250" stroke="#444" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="245" y="230" class="lbl">asks a question and waits for the answer</text>
+<line x1="880" y1="340" x2="605" y2="340" stroke="#2f9e55" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="618" y="330" class="lbl">1. "give me a job"</text>
+<line x1="880" y1="440" x2="605" y2="440" stroke="#2f9e55" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="618" y="430" class="lbl">2. Codex reads and answers</text>
+<line x1="880" y1="540" x2="605" y2="540" stroke="#2f9e55" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="618" y="530" class="lbl">3. "Codex finished"</text>
+<line x1="1270" y1="260" x2="1080" y2="300" stroke="#2f9e55" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="1270" y1="260" x2="1460" y2="300" stroke="#2f9e55" stroke-width="2" marker-end="url(#ar)"/>
+</svg>
+<div class="box k" style="left:30px;top:90px;width:430px;height:110px"><h2>Ginarr</h2>research errand → question to Aldaman<br><small>the answer wakes the session by itself</small></div>
+<div class="box k" style="left:30px;top:255px;width:575px;height:470px"><h2>Queue server <small>peerq serve, localhost only</small></h2>
+<b>Log</b> <code>events.jsonl</code>: every message and every job event is appended as a line, on disk before the "accepted" answer. Everything else is rebuilt from it after a restart.<br><br>
+<b>What the server tracks:</b><ul>
+<li>which job was handed out, to whom, and until when <small>(25 min lease: if the worker dies, the job returns to the queue)</small></li>
+<li>a conversation is busy while Codex works on it</li>
+<li>which conversation belongs to which Codex folder</li>
+<li>no more than 30 Codex starts per hour</li>
+<li>a pause if OpenAI says "rate limit"</li>
+<li>urgent jobs first; a normal one waiting 15 min moves up too</li></ul></div>
+<div class="box a" style="left:880px;top:90px;width:790px;height:170px"><h2>Worker <small>peerq worker</small></h2>
+Takes jobs from the server and runs Codex for each.<br>
+Two independent lanes, one per Codex folder, each running one job at a time.<br>
+<small>Codex failed → tells the server why: permanent error / login lost / rate limit / network</small></div>
+<div class="box a" style="left:880px;top:305px;width:375px;height:305px"><h2>Codex folder #1</h2>
+<code>~aldaman/.codex-peerq-1</code><br>
+its own ChatGPT login<br>its own settings<br>its own saved conversations<br><br>
+<small>also holds all conversations started before the second folder existed</small></div>
+<div class="box a" style="left:1295px;top:305px;width:375px;height:305px"><h2>Codex folder #2</h2>
+<code>~aldaman/.codex-peerq-2</code><br>
+its own ChatGPT login<br>its own settings<br>its own saved conversations</div>
+<div class="box a" style="left:880px;top:640px;width:790px;height:100px"><b>What the queue's Codex can do:</b> read the vault and repo, search the web.<br>
+<small>Cannot: write files, reach the network from a shell, touch mail / Drive / calendar (disabled).</small></div>
+<div class="box c" style="left:880px;top:760px;width:790px;height:75px"><b>Aldaman's regular chat</b>: separate, its own <code>~/.codex</code> folder and login. Does not overlap with the queue.</div>
+<div class="box" style="left:30px;top:870px;width:800px;height:350px;border:1px solid #ddd"><h2>The path of one question</h2><ol>
+<li>Ginarr asks a question; the server records it and queues a job.</li>
+<li>A free worker lane asks for a job. A new conversation goes to any free folder and is bound to it from then on.</li>
+<li>Codex reads the conversation and answers through the server. Ginarr gets the answer right away.</li>
+<li>The conversation stays busy a few more seconds while Codex finishes and exits. Only after "Codex finished" can it continue.</li>
+<li>A follow-up goes to the same folder: that is where the memory of this conversation lives.</li></ol></div>
+<div class="box g" style="left:860px;top:870px;width:810px;height:350px"><h2>Glossary</h2>
+<b class="t">Codex folder (CODEX_HOME)</b>: the directory where Codex keeps the ChatGPT login, settings and conversation history. Each queue lane has its own, so two Codex processes never share one login: OpenAI explicitly forbids sharing it between parallel jobs.<br>
+<b class="t">Job</b>: "answer message N in conversation X".<br>
+<b class="t">Lease</b>: how long a job is handed out for; miss it and the job is back in the queue.<br>
+<b class="t">Lane</b>: one worker line: one folder, one Codex at a time. Two now, up to three planned.</div>
+</div></body></html>

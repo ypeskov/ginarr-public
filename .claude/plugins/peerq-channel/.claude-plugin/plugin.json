@@ -1,0 +1,5 @@
+{
+  "name": "peerq-channel",
+  "version": "0.1.0",
+  "description": "Claude Code channel for the Ginarr <-> Aldaman peer queue: pushes Aldaman's threads into the main Ginarr session (docs/peerq.md)."
+}
